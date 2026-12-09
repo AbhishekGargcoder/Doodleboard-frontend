@@ -322,11 +322,11 @@ export default function Canvas({ roomId, initialShapes, socket, onLeave, connect
             </button>
           </div>
           <div className="canvas-stage">
-            <div className="canvas-grid" aria-hidden="true" />
+            <div className="canvas-grid " aria-hidden="true" />
             <canvas
+              className="board"
               ref={canvasRef}
               width={600}
-              height={400}
               aria-label="Shared drawing board. Use the selected drawing tool to sketch."
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
