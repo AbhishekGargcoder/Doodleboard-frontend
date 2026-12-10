@@ -19,6 +19,8 @@ const toolLabels: Record<Tool, string> = {
   ellipse: "Ellipse",
   line: "Line",
 };
+const LOGICAL_WIDTH = 600;
+const LOGICAL_HEIGHT = 400;
 
 const drawers: Record<Tool, (ctx: CanvasRenderingContext2D, shape: Shape) => void> = {
   pen(ctx, shape) {
@@ -131,7 +133,7 @@ export default function Canvas({ roomId, initialShapes, socket, onLeave, connect
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     shapes.current.forEach((shape) => drawShape(ctx, shape));
     remotePreviews.current.forEach((shape) => drawShape(ctx, shape, true));
     if (current.current) drawShape(ctx, current.current, true);
@@ -171,6 +173,7 @@ export default function Canvas({ roomId, initialShapes, socket, onLeave, connect
     };
   }, [roomId, socket, redraw]);
 
+  
   const getPos = (event: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
