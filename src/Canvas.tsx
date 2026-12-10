@@ -74,7 +74,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isPreview = fals
   ctx.lineCap = "round";
   if (isPreview && shape.type !== "pen") {
     ctx.globalAlpha = 0.6;
-    ctx.setLineDash([6, 4]);
+    ctx.stroke();
   }
   drawers[shape.type](ctx, shape);
   ctx.restore();
@@ -221,14 +221,7 @@ export default function Canvas({ roomId, initialShapes, socket, onLeave, connect
     if (!shape) return;
     extendShape(shape, getPos(event));
     current.current = null;
-    const tooSmall = shape.type === "pen"
-      ? shape.points.length < 2
-      : Math.hypot(shape.x2 - shape.x1, shape.y2 - shape.y1) < 3;
-    if (tooSmall) {
-      socket.emit("preview-shape", { roomId, shape: null });
       redraw();
-      return;
-    }
     shapes.current.push(shape);
     redraw();
     socket.emit("draw-shape", { roomId, shape });
