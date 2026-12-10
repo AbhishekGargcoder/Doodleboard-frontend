@@ -172,16 +172,46 @@ export default function Canvas({ roomId, initialShapes, socket, onLeave, connect
       socket.off("clear-canvas", onClearCanvas);
     };
   }, [roomId, socket, redraw]);
+useEffect(() => {
+  const canvas = canvasRef.current;
+  if (!canvas) return;
 
+  const resizeCanvas = () => {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelWidth = Math.round(rect.width * dpr);
+    const pixelHeight = Math.round(rect.height * dpr);
+    if (canvas.width === pixelWidth && canvas.height === pixelHeight) return;
+
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(
+      pixelWidth / LOGICAL_WIDTH, 0,
+      0, pixelHeight / LOGICAL_HEIGHT,
+      0, 0,
+    );
+    redraw();
+  };
+
+  const observer = new ResizeObserver(resizeCanvas);
+  observer.observe(canvas);
+  resizeCanvas();
+  return () => observer.disconnect();
+}, [redraw]);
   
   const getPos = (event: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-    return {
-      x: ((event.clientX - rect.left) / rect.width) * canvas.width,
-      y: ((event.clientY - rect.top) / rect.height) * canvas.height,
-    };
+      return {
+    x: ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH,
+    y: ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT,
+  };
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
