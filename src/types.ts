@@ -15,7 +15,16 @@ export type GeometricShape = {
   y2: number;
 };
 
-export type Shape = PenShape | GeometricShape;
+export type TextShape = { 
+  id: string;
+  type: "text"; 
+  color: string; 
+  x: number; 
+  y: number; 
+  text: string 
+}
+
+export type Shape = PenShape | GeometricShape | TextShape;
 
 export type RoomResponse =
   | { ok: true; roomId: string; shapes: Shape[] }

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from "rea
 import type { Socket } from "socket.io-client";
 import type { ClientToServerEvents, ServerToClientEvents, Shape } from "./types";
 
-type Tool = Shape["type"];
+type Tool = Shape["type"];  
 
-const TOOLS: Tool[] = ["pen", "rectangle", "ellipse", "line"];
+const TOOLS: Tool[] = ["pen", "rectangle", "ellipse", "line","text"];
 const COLORS = [
   { value: "#ef6d5b", name: "Coral" },
   { value: "#4b78d1", name: "Blue" },
@@ -18,10 +18,12 @@ const toolLabels: Record<Tool, string> = {
   rectangle: "Rectangle",
   ellipse: "Ellipse",
   line: "Line",
+  text : "Text",
 };
 const LOGICAL_WIDTH = 600;
 const LOGICAL_HEIGHT = 400;
 
+// assign fxn to draw each shape type
 const drawers: Record<Tool, (ctx: CanvasRenderingContext2D, shape: Shape) => void> = {
   pen(ctx, shape) {
     if (shape.type !== "pen") return;
@@ -44,7 +46,7 @@ const drawers: Record<Tool, (ctx: CanvasRenderingContext2D, shape: Shape) => voi
     ctx.stroke();
   },
   rectangle(ctx, shape) {
-    if (shape.type === "pen") return;
+    if (shape.type === "pen" || shape.type==="text") return;
     const { x1, y1, x2, y2 } = shape;
     ctx.beginPath();
     // ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
@@ -53,20 +55,27 @@ const drawers: Record<Tool, (ctx: CanvasRenderingContext2D, shape: Shape) => voi
 
   },
   ellipse(ctx, shape) {
-    if (shape.type === "pen") return;
+    if (shape.type === "pen" || shape.type==="text") return;
     const { x1, y1, x2, y2 } = shape;
     ctx.beginPath();
     ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
     ctx.stroke();
   },
   line(ctx, shape) {
-    if (shape.type === "pen") return;
+    if (shape.type === "pen" || shape.type==="text") return;
     const { x1, y1, x2, y2 } = shape;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
   },
+  text(ctx, shape) {
+  if (shape.type !== "text") return;
+  ctx.font = "20px sans-serif";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = shape.color;
+  shape.text.split("\n").forEach((line, i) => ctx.fillText(line, shape.x, shape.y + i * 24));
+},  
 };
 
 function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isPreview = false) {
@@ -78,7 +87,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isPreview = fals
     ctx.globalAlpha = 0.6;
     ctx.stroke();
   }
-  drawers[shape.type](ctx, shape);
+  drawers[shape.type](ctx, shape); // call the appropriate drawer function based on shape type
   ctx.restore();
 }
 
@@ -95,6 +104,7 @@ function ToolIcon({ name }: { name: Tool }) {
     rectangle: <rect x="5" y="6" width="14" height="12" rx="2" {...common} />,
     ellipse: <ellipse cx="12" cy="12" rx="7" ry="5.5" {...common} />,
     line: <path d="m5 18 14-12" {...common} />,
+    text: <path d="M6 7V5h12v2M12 5v14M9 19h6" {...common} />,
   };
   return <svg viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -127,6 +137,19 @@ export default function Canvas({ roomId, initialShapes, socket, onLeave, connect
   const lastSent = useRef(0);
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState(COLORS[0].value);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const [draft, setDraft] = useState<{ x: number; y: number; scale: number; color: string } | null>(null);
+
+  const commitText = () => {
+    const text = textRef.current?.value ?? "";
+    if (draft && text.trim()) {
+      const shape: Shape = { id: crypto.randomUUID(), type: "text", color: draft.color, x: draft.x, y: draft.y, text };
+      shapes.current.push(shape);
+      redraw();
+      socket.emit("draw-shape", { roomId, shape });
+    }
+    setDraft(null);
+  };
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -172,37 +195,37 @@ export default function Canvas({ roomId, initialShapes, socket, onLeave, connect
       socket.off("clear-canvas", onClearCanvas);
     };
   }, [roomId, socket, redraw]);
-useEffect(() => {
-  const canvas = canvasRef.current;
-  if (!canvas) return;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
 
-  const resizeCanvas = () => {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
+    const resizeCanvas = () => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const pixelWidth = Math.round(rect.width * dpr);
-    const pixelHeight = Math.round(rect.height * dpr);
-    if (canvas.width === pixelWidth && canvas.height === pixelHeight) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.round(rect.width * dpr);
+      const pixelHeight = Math.round(rect.height * dpr);
+      if (canvas.width === pixelWidth && canvas.height === pixelHeight) return;
 
-    canvas.width = pixelWidth;
-    canvas.height = pixelHeight;
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(
-      pixelWidth / LOGICAL_WIDTH, 0,
-      0, pixelHeight / LOGICAL_HEIGHT,
-      0, 0,
-    );
-    redraw();
-  };
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(
+        pixelWidth / LOGICAL_WIDTH, 0,
+        0, pixelHeight / LOGICAL_HEIGHT,
+        0, 0,
+      );
+      redraw();
+    };
 
-  const observer = new ResizeObserver(resizeCanvas);
-  observer.observe(canvas);
-  resizeCanvas();
-  return () => observer.disconnect();
-}, [redraw]);
+    const observer = new ResizeObserver(resizeCanvas);
+    observer.observe(canvas);
+    resizeCanvas();
+    return () => observer.disconnect();
+  }, [redraw]);
   
   const getPos = (event: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -217,6 +240,16 @@ useEffect(() => {
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (tool === "text") {
+        event.preventDefault();
+        if (draft) {
+          textRef.current?.blur();
+          return;
+        }
+        const { x, y } = getPos(event);
+        setDraft({ x, y, color, scale: canvas.getBoundingClientRect().width / LOGICAL_WIDTH });
+        return;
+    }
     canvas.setPointerCapture(event.pointerId);
     const position = getPos(event);
     const base = { id: crypto.randomUUID(), type: tool, color };
@@ -231,7 +264,7 @@ useEffect(() => {
       if (Math.hypot(position.x - last[0], position.y - last[1]) >= 2 && shape.points.length < 5000) {
         shape.points.push([position.x, position.y]);
       }
-    } else {
+    } else if (shape.type !== "text") {
       shape.x2 = position.x;
       shape.y2 = position.y;
     }
@@ -307,8 +340,6 @@ useEffect(() => {
                   type="button"
                   className={`tool-button${tool === name ? " is-active" : ""}`}
                   onClick={() => setTool(name)}
-                  aria-label={toolLabels[name]}
-                  aria-pressed={tool === name}
                   title={toolLabels[name]}
                 >
                   <ToolIcon name={name} />
@@ -316,7 +347,7 @@ useEffect(() => {
               ))}
             </div>
             <span className="toolbar-divider" />
-            <div className="color-group" role="group" aria-label="Drawing color">
+            <div className="color-group" role="group">
               {COLORS.map((swatch) => (
                 <button
                   key={swatch.value}
@@ -327,8 +358,6 @@ useEffect(() => {
                     outlineColor: color === swatch.value ? swatch.value : "transparent",
                   }}
                   onClick={() => setColor(swatch.value)}
-                  aria-label={`${swatch.name} drawing color`}
-                  aria-pressed={color === swatch.value}
                   title={swatch.name}
                 />
               ))}
@@ -353,13 +382,38 @@ useEffect(() => {
               className="board"
               ref={canvasRef}
               width={600}
-              aria-label="Shared drawing board. Use the selected drawing tool to sketch."
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
               style={{ cursor: "crosshair" }}
             />
+            {draft && (
+          <textarea
+            ref={textRef}
+            autoFocus
+            wrap="soft"
+            rows={2}
+            maxLength={500}
+            onBlur={commitText}
+            onKeyDown={(e) => e.key === "Escape" && e.currentTarget.blur()}
+            style={{
+              position: "absolute",
+              left: `${(draft.x / LOGICAL_WIDTH) * 100}%`,
+              top: `${(draft.y / LOGICAL_HEIGHT) * 100}%`,
+              font: `${20 * draft.scale}px/1.2 sans-serif`,
+              color: draft.color,
+              background: "transparent",
+              border: "none",
+              outline: "1px dashed #aaa",
+              padding: 0,
+              resize: "none",
+              zIndex: 5,
+              overflow: "hidden",
+              minHeight:"60px"
+            }}
+          />
+        )}
             <div className="canvas-hint" aria-hidden="true"><span>✦</span> A blank canvas is full of possibilities</div>
           </div>
           <footer className="board-footer">
